@@ -40,3 +40,7 @@ export async function firebaseUserByEmail(email: string) {
 export async function deleteFirebaseUser(uid: string) {
   await getAdminAuth().deleteUser(uid);
 }
+
+export async function updateFirebaseUserPassword(uid: string, password: string) {
+  await getAdminAuth().updateUser(uid, { password });
+}

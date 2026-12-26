@@ -156,6 +156,7 @@ export async function POST(request: NextRequest) {
         region_id: data.region_id,
         login_identifier: identifier,
         username,
+        must_change_credentials: true,
         created_at: reviewedAt,
       });
       transaction.create(identifierClaimRef, { firebase_uid: account.uid, type: "identifier" });

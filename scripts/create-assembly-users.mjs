@@ -136,6 +136,7 @@ async function main() {
           region_id: assembly.get("region_id"),
           login_identifier: identifier,
           username,
+          must_change_credentials: true,
           seed_batch: seedBatch,
           created_at: now,
         });

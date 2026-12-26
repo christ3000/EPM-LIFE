@@ -2136,6 +2136,157 @@ function RegistrationAdmin({ user, notify }: { user: User; notify: (message: str
   );
 }
 
+function FirstLoginCredentialsModal({
+  user,
+  identifier,
+  initialUsername,
+  onComplete,
+}: {
+  user: User;
+  identifier: string;
+  initialUsername: string;
+  onComplete: (message: string) => void;
+}) {
+  const [username, setUsername] = useState(initialUsername);
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  async function handleSave(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError("");
+    if (newPassword && newPassword !== confirmPassword) {
+      setError("Les nouveaux mots de passe ne correspondent pas.");
+      return;
+    }
+    if (newPassword && newPassword.length < 12) {
+      setError("Choisissez un mot de passe d’au moins 12 caractères.");
+      return;
+    }
+    setSaving(true);
+    try {
+      const response = await authedFetch(user, "/api/profile/credentials", {
+        method: "POST",
+        body: JSON.stringify({
+          username: username.trim().toLowerCase(),
+          ...(newPassword ? { newPassword } : {}),
+          markOnboardingComplete: true,
+        }),
+      });
+      const payload = await response.json() as { error?: string; passwordUpdated?: boolean };
+      if (!response.ok) {
+        throw new Error(payload.error ?? "Impossible de mettre à jour vos identifiants.");
+      }
+      onComplete(payload.passwordUpdated
+        ? "Vos identifiants et votre mot de passe ont été mis à jour."
+        : "Votre nom d’utilisateur a été enregistré.");
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Impossible de mettre à jour vos identifiants.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleSkip() {
+    setError("");
+    setSaving(true);
+    try {
+      const response = await authedFetch(user, "/api/profile/credentials", {
+        method: "POST",
+        body: JSON.stringify({ markOnboardingComplete: true }),
+      });
+      const payload = await response.json() as { error?: string };
+      if (!response.ok) {
+        throw new Error(payload.error ?? "Impossible de fermer cette fenêtre.");
+      }
+      onComplete("Vous pourrez modifier vos identifiants à tout moment dans Sécurité du compte.");
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Impossible de fermer cette fenêtre.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="first-login-title"
+      style={{
+        position: "fixed",
+        inset: 0,
+        zIndex: 100,
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        padding: "1rem",
+        backgroundColor: "rgba(15, 23, 42, 0.72)",
+      }}
+    >
+      <div className="panel" style={{ width: "100%", maxWidth: "480px", padding: "1.5rem" }}>
+        <span className="eyebrow">PREMIÈRE CONNEXION</span>
+        <h2 id="first-login-title" style={{ marginTop: "0.35rem" }}>Personnalisez vos identifiants</h2>
+        <p className="muted" style={{ marginTop: "0.4rem", marginBottom: "1rem" }}>
+          Ce compte utilise des identifiants par défaut. Votre identifiant de connexion reste fixe, mais vous pouvez choisir votre propre nom d’utilisateur et mot de passe.
+        </p>
+        <div className="account-security-identifiers" style={{ marginBottom: "1rem" }}>
+          <span>Identifiant fixe</span>
+          <b>{identifier || "Non renseigné"}</b>
+        </div>
+        <form className="account-security-form" onSubmit={handleSave} style={{ display: "grid", gap: "0.75rem" }}>
+          <div>
+            <label className="field-label" htmlFor="first-login-username">Nom d’utilisateur</label>
+            <input
+              id="first-login-username"
+              autoComplete="username"
+              required
+              minLength={3}
+              maxLength={64}
+              pattern="[a-zA-Z0-9][a-zA-Z0-9._-]{1,62}[a-zA-Z0-9]"
+              value={username}
+              onChange={(event) => setUsername(event.target.value.toLowerCase())}
+            />
+          </div>
+          <div>
+            <label className="field-label" htmlFor="first-login-password">Nouveau mot de passe (optionnel, 12 caractères min.)</label>
+            <input
+              id="first-login-password"
+              type="password"
+              autoComplete="new-password"
+              minLength={12}
+              maxLength={256}
+              value={newPassword}
+              onChange={(event) => setNewPassword(event.target.value)}
+            />
+          </div>
+          <div>
+            <label className="field-label" htmlFor="first-login-confirm">Confirmer le nouveau mot de passe</label>
+            <input
+              id="first-login-confirm"
+              type="password"
+              autoComplete="new-password"
+              minLength={12}
+              maxLength={256}
+              value={confirmPassword}
+              onChange={(event) => setConfirmPassword(event.target.value)}
+            />
+          </div>
+          {error && <p className="form-error" role="alert">{error}</p>}
+          <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap", marginTop: "0.25rem" }}>
+            <button className="button button-primary" type="submit" disabled={saving || !username}>
+              {saving ? "Enregistrement…" : "Enregistrer mes identifiants"}
+            </button>
+            <button className="button button-outline" type="button" disabled={saving} onClick={handleSkip}>
+              Plus tard
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
 export default function Home() {
   const [theme, setTheme] = useState<Theme>(() => typeof window !== "undefined" && window.localStorage.getItem("epm-life-theme") === "dark" ? "dark" : "light");
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
@@ -2155,6 +2306,7 @@ export default function Home() {
   const [assemblies, setAssemblies] = useState<Assembly[]>([]);
   const [selectedAssemblyId, setSelectedAssemblyId] = useState("");
   const [referenceAssemblyFilter, setReferenceAssemblyFilter] = useState("all");
+  const [firstLoginPrompt, setFirstLoginPrompt] = useState<{ identifier: string; username: string } | null>(null);
 
   useEffect(() => {
     if (!firebaseAuth) return;
@@ -2164,6 +2316,7 @@ export default function Home() {
       setAppRole(null);
       setAssemblies([]);
       setSelectedAssemblyId("");
+      setFirstLoginPrompt(null);
       setNotice("");
       if (currentUser) {
         setDemo(false);
@@ -2185,7 +2338,17 @@ export default function Home() {
     async function loadProfile() {
       try {
         const profileResponse = await authedFetch(user, "/api/profile");
-        const profilePayload = await profileResponse.json() as { profile?: { role?: AppRole; assembly_id?: string | null; region_id?: string | null }; error?: string };
+        const profilePayload = await profileResponse.json() as {
+          profile?: {
+            role?: AppRole;
+            assembly_id?: string | null;
+            region_id?: string | null;
+            login_identifier?: string;
+            username?: string;
+            must_change_credentials?: boolean;
+          };
+          error?: string;
+        };
         if (!profileResponse.ok || !profilePayload.profile?.role) {
           throw new Error(profilePayload.error ?? "Impossible de vérifier les droits du compte.");
         }
@@ -2207,6 +2370,10 @@ export default function Home() {
         setAssemblies(allowedAssemblies);
         setSelectedAssemblyId(isCentralRole ? "" : profilePayload.profile.assembly_id ?? "");
         setAppRole(role);
+        setFirstLoginPrompt(profilePayload.profile.must_change_credentials === true ? {
+          identifier: profilePayload.profile.login_identifier ?? "",
+          username: profilePayload.profile.username ?? "",
+        } : null);
         setView(role === "cac" ? "treasury" : "dashboard");
       } catch (error) {
         if (active) {
@@ -2512,6 +2679,17 @@ export default function Home() {
       {activeView === "reference-users" && (demo || appRole === "admin") && <ReferenceDataPage key="reference-users" section="users" user={firebaseUser} demo={demo} notify={notify} selectedAssemblyId={referenceAssemblyFilter} onAssemblyFilterChange={setReferenceAssemblyFilter} />}
       {activeView === "reference-assemblies" && (demo || appRole === "admin") && <ReferenceDataPage key="reference-assemblies" section="assemblies" user={firebaseUser} demo={demo} notify={notify} onAssemblyListChange={syncAssemblyOptions} onShowAssemblyUsers={(assemblyId) => { setReferenceAssemblyFilter(assemblyId); navigateToView("reference-users"); }} />}
       {activeView === "statistics" && appRole !== "cac" && <StatisticsPage demo={demo} user={firebaseUser} role={appRole ?? "pastor"} assemblyId={selectedAssemblyId} assemblyName={assemblyName} entries={entries} expenses={expenses} services={services} activities={activities} attendance={attendance} />}
+      {!demo && firebaseUser && firstLoginPrompt && (
+        <FirstLoginCredentialsModal
+          user={firebaseUser}
+          identifier={firstLoginPrompt.identifier}
+          initialUsername={firstLoginPrompt.username}
+          onComplete={(message) => {
+            setFirstLoginPrompt(null);
+            notify(message);
+          }}
+        />
+      )}
     </AppShell>
   );
 }
