@@ -1,0 +1,23 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /justificatifs/{userId}/{fileName} {
+      function isOwner() {
+        return request.auth != null && request.auth.uid == userId;
+      }
+
+      function isValidReceipt() {
+        return request.resource.size <= 8 * 1024 * 1024
+          && request.resource.contentType.matches('image/(jpeg|png|webp)|application/pdf');
+      }
+
+      allow read: if isOwner();
+      allow create: if isOwner() && isValidReceipt();
+      allow update, delete: if false;
+    }
+
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}
