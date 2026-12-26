@@ -52,11 +52,19 @@ export function isAllowedReceiptUrl(rawUrl: string): boolean {
     .map((host) => host.trim().toLowerCase())
     .filter(Boolean);
 
+  const supabaseUrl = process.env.SUPABASE_URL?.trim();
+  if (supabaseUrl) {
+    try {
+      configuredHosts.push(new URL(supabaseUrl).hostname.toLowerCase());
+    } catch {
+      // Ignore malformed env value
+    }
+  }
+
   if (configuredHosts.length > 0 && !configuredHosts.includes(parsed.hostname.toLowerCase())) {
     return false;
   }
 
-  const configuredBucket = process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET?.trim();
   let decodedPath: string;
   try {
     decodedPath = decodeURIComponent(parsed.pathname);
@@ -66,12 +74,6 @@ export function isAllowedReceiptUrl(rawUrl: string): boolean {
 
   if (decodedPath.includes("..")) return false;
   if (!decodedPath.includes("/justificatifs/")) return false;
-
-  if (configuredBucket) {
-    const escapedBucket = configuredBucket.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    const bucketPattern = new RegExp(`^/(?:v0/b/${escapedBucket}/o|${escapedBucket})/justificatifs/`);
-    if (!bucketPattern.test(decodedPath)) return false;
-  }
 
   return true;
 }

@@ -1337,7 +1337,8 @@ function Treasury({
     try {
       const date = new Date().toISOString().slice(0, 10);
       if (!demo && user) {
-        const receiptUrl = await uploadReceipt(receiptFile, user.uid);
+        const idToken = await user.getIdToken();
+        const receiptUrl = await uploadReceipt(receiptFile, idToken);
         const response = await authedFetch(user, "/api/treasury/expenses", {
           method: "POST",
           body: JSON.stringify({

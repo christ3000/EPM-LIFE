@@ -2,7 +2,6 @@
 
 import { getApp, getApps, initializeApp } from "firebase/app";
 import { getAuth } from "firebase/auth";
-import { getDownloadURL, getStorage, ref, uploadBytes } from "firebase/storage";
 import { getFirestore } from "firebase/firestore";
 
 const firebaseConfig = {
@@ -28,15 +27,29 @@ const firebaseApp = hasFirebaseConfig
 export const firebaseAuth = firebaseApp ? getAuth(firebaseApp) : null;
 export const firebaseDb = firebaseApp ? getFirestore(firebaseApp) : null;
 
-export async function uploadReceipt(file: File, userUid: string) {
-  if (!firebaseApp) throw new Error("Firebase Storage n’est pas configuré.");
+export async function uploadReceipt(file: File, idToken: string) {
   if (!["image/jpeg", "image/png", "image/webp", "application/pdf"].includes(file.type)) {
-    throw new Error("Le justificatif doit être une image ou un PDF.");
+    throw new Error("Le justificatif doit être une image (JPG, PNG, WEBP) ou un PDF.");
   }
-  if (file.size > 8 * 1024 * 1024) throw new Error("Le justificatif ne peut pas dépasser 8 Mo.");
-  const storage = getStorage(firebaseApp);
-  const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
-  const fileRef = ref(storage, `justificatifs/${userUid}/${crypto.randomUUID()}-${safeName}`);
-  const snapshot = await uploadBytes(fileRef, file, { contentType: file.type });
-  return getDownloadURL(snapshot.ref);
+  if (file.size > 8 * 1024 * 1024) {
+    throw new Error("Le justificatif ne peut pas dépasser 8 Mo.");
+  }
+
+  const formData = new FormData();
+  formData.append("file", file);
+
+  const response = await fetch("/api/treasury/receipts", {
+    method: "POST",
+    headers: {
+      authorization: `Bearer ${idToken}`,
+    },
+    body: formData,
+  });
+
+  const payload = await response.json().catch(() => ({})) as { receiptUrl?: string; error?: string };
+  if (!response.ok || !payload.receiptUrl) {
+    throw new Error(payload.error ?? "Impossible d’envoyer la pièce justificative.");
+  }
+
+  return payload.receiptUrl;
 }
